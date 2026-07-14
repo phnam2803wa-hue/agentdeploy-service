@@ -1,0 +1,66 @@
+// AgentDeploy — Express seller service (Phase 2 skeleton, no payments yet).
+// Catalog: deploy_site, provision_subdomain, status_check.
+// Phase 3 wires x402 + MPP payment middleware against config/prices.js.
+
+import express from 'express';
+import { CATALOG } from './config/prices.js';
+import deployRoute from './routes/deploy.js';
+import subdomainRoute from './routes/subdomain.js';
+import statusRoute from './routes/status.js';
+
+const app = express();
+app.use(express.json({ limit: '5mb' }));
+
+// Root — what this service is.
+app.get('/', (req, res) => {
+  res.json({
+    service: 'AgentDeploy',
+    description: 'Deploy-hosting an AI agent can buy: ship a site, get a live URL, pay per use.',
+    discover: '/catalog',
+    health: '/healthz',
+  });
+});
+
+// Free discovery endpoint — lets an agent see what it can buy and for how much.
+app.get('/catalog', (req, res) => {
+  res.json({ service: 'AgentDeploy', catalog: CATALOG });
+});
+
+app.get('/healthz', (req, res) => res.json({ ok: true }));
+
+// x402 payment layer (app-level, Phase 3). MPP is wired per-route in the route files.
+// Toggle x402 off with X402_ENABLED=false to surface MPP challenges alone (x402's
+// app-level 402 would otherwise short-circuit before the per-route MPP middleware).
+const { mppEnabled } = await import('./payments/mpp.js');
+if (process.env.INFLOW_API_KEY && process.env.X402_ENABLED !== 'false') {
+  const { createX402Middleware } = await import('./payments/x402.js');
+  app.use(await createX402Middleware());
+  console.log(`x402 enabled (env=${process.env.INFLOW_ENVIRONMENT || 'production'})`);
+} else {
+  console.log(`x402 disabled${process.env.INFLOW_API_KEY ? ' (X402_ENABLED=false)' : ' (no INFLOW_API_KEY)'}`);
+}
+console.log(mppEnabled() ? 'MPP enabled (per-route)' : 'MPP disabled (no INFLOW_API_KEY/MPP_SECRET_KEY)');
+
+// Catalog routes (payment middleware layers on top of these in Phase 3).
+app.use('/api', deployRoute);
+app.use('/api', subdomainRoute);
+app.use('/api', statusRoute);
+
+// 404
+app.use((req, res) => res.status(404).json({ error: 'not_found', path: req.path }));
+
+// Error handler — keep the service from falling over under a demo.
+app.use((err, req, res, next) => {
+  console.error('[error]', err.message);
+  res.status(err.status && err.status >= 400 && err.status < 600 ? err.status : 500).json({
+    error: 'internal_error',
+    message: err.message,
+  });
+});
+
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => {
+  console.log(`AgentDeploy listening on http://localhost:${PORT}`);
+});
+
+export default app;

@@ -1,0 +1,23 @@
+{
+  "name": "agentdeploy",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "AgentDeploy — an agent-payable deploy-hosting service. Thin commercial layer over Netlify, made payable by AI agents through InFlow.",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "dev": "node --env-file-if-exists=.env --watch server.js"
+  },
+  "dependencies": {
+    "@inflowpayai/mpp": "^0.7.0",
+    "@inflowpayai/mpp-seller": "^0.6.1",
+    "@inflowpayai/x402-seller": "^0.6.2",
+    "@x402/core": "^2.18.0",
+    "@x402/express": "^2.18.0",
+    "express": "^5.2.1",
+    "mppx": "^0.6.31"
+  }
+}
