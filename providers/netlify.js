@@ -39,8 +39,10 @@ async function api(path, { method = 'GET', headers = {}, body } = {}) {
 const sha1 = (content) => createHash('sha1').update(content).digest('hex');
 const normalizePath = (p) => (p.startsWith('/') ? p : `/${p}`);
 
-async function ensureSite() {
-  if (process.env.NETLIFY_SITE_ID) return process.env.NETLIFY_SITE_ID;
+// Create a brand new Netlify site. Each deploy gets its own site (and its own
+// URL) so concurrent deploys never overwrite each other. Callers that want to
+// update an existing deploy pass an explicit siteId to deployFiles instead.
+async function createSite() {
   const site = await api('/sites', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -60,8 +62,10 @@ async function waitForReady(deployId, { attempts = 20, intervalMs = 1500 } = {})
 }
 
 // files: { "index.html": "<content>", "style.css": "<content>", ... }
-export async function deployFiles(files) {
-  const siteId = await ensureSite();
+// opts.siteId (optional): deploy into an existing site to update it. Omit to
+// create a fresh site for this deploy (the default, so deploys never collide).
+export async function deployFiles(files, { siteId } = {}) {
+  const targetSiteId = siteId || (await createSite());
 
   const digest = {};
   const bySha = {};
@@ -72,7 +76,7 @@ export async function deployFiles(files) {
     bySha[hash] = content;
   }
 
-  const deploy = await api(`/sites/${siteId}/deploys`, {
+  const deploy = await api(`/sites/${targetSiteId}/deploys`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ files: digest }),
@@ -90,7 +94,7 @@ export async function deployFiles(files) {
 
   const ready = await waitForReady(deploy.id);
   return {
-    siteId,
+    siteId: targetSiteId,
     deployId: deploy.id,
     url: (ready || deploy).ssl_url || (ready || deploy).url,
     state: (ready || deploy).state,

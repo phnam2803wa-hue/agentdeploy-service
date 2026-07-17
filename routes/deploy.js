@@ -16,7 +16,8 @@ router.post('/deploy', mppCharge('POST /api/deploy'), async (req, res, next) => 
     }
 
     // Accept either { files: { path: content } } or the shorthand { html }.
-    let { files, html } = req.body || {};
+    // Optional siteId updates an existing deploy; omit it for a fresh site.
+    let { files, html, siteId } = req.body || {};
     if (!files && typeof html === 'string') files = { 'index.html': html };
 
     if (!files || typeof files !== 'object' || Object.keys(files).length === 0) {
@@ -31,7 +32,7 @@ router.post('/deploy', mppCharge('POST /api/deploy'), async (req, res, next) => 
       }
     }
 
-    const result = await deployFiles(files);
+    const result = await deployFiles(files, { siteId });
     res.json({ service: 'deploy_site', ...result });
   } catch (err) {
     next(err);
