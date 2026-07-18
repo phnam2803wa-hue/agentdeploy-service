@@ -4,12 +4,17 @@
 
 import express from 'express';
 import { CATALOG } from './config/prices.js';
+import { idempotency } from './middleware/idempotency.js';
 import deployRoute from './routes/deploy.js';
 import subdomainRoute from './routes/subdomain.js';
 import statusRoute from './routes/status.js';
 
 const app = express();
 app.use(express.json({ limit: '5mb' }));
+
+// Idempotency BEFORE the payment layer: a retry with the same Idempotency-Key
+// returns the cached success without a second 402, payment, or deploy.
+app.use(idempotency());
 
 // Root — what this service is.
 app.get('/', (req, res) => {
