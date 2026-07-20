@@ -5,12 +5,20 @@
 import express from 'express';
 import { CATALOG } from './config/prices.js';
 import { idempotency } from './middleware/idempotency.js';
+import { rateLimit } from './middleware/rateLimit.js';
 import deployRoute from './routes/deploy.js';
 import subdomainRoute from './routes/subdomain.js';
 import statusRoute from './routes/status.js';
 
 const app = express();
+// Trust the first proxy hop (Render) so req.ip is the real client, not the proxy.
+app.set('trust proxy', 1);
 app.use(express.json({ limit: '5mb' }));
+
+// Rate limit the paid routes first, before payment, so a flood is cut off early.
+// Free routes (/, /catalog, /healthz) are not limited so health checks and
+// discovery stay open.
+app.use('/api', rateLimit());
 
 // Idempotency BEFORE the payment layer: a retry with the same Idempotency-Key
 // returns the cached success without a second 402, payment, or deploy.
