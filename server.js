@@ -47,8 +47,17 @@ app.get('/healthz', (req, res) => res.json({ ok: true }));
 const { mppEnabled } = await import('./payments/mpp.js');
 if (process.env.INFLOW_API_KEY && process.env.X402_ENABLED !== 'false') {
   const { createX402Middleware } = await import('./payments/x402.js');
-  app.use(await createX402Middleware());
-  console.log(`x402 enabled (env=${process.env.INFLOW_ENVIRONMENT || 'production'})`);
+  const x402mw = await createX402Middleware();
+  // PAYMENT_MODE=combined: advertise x402 + MPP together and accept either,
+  // instead of the default single-rail-at-a-time behavior. Requires both rails.
+  if (process.env.PAYMENT_MODE === 'combined' && mppEnabled()) {
+    const { createCombinedPayment } = await import('./payments/combined.js');
+    app.use(createCombinedPayment(x402mw));
+    console.log(`payment mode: combined — x402 + MPP, accept either (env=${process.env.INFLOW_ENVIRONMENT || 'production'})`);
+  } else {
+    app.use(x402mw);
+    console.log(`x402 enabled (env=${process.env.INFLOW_ENVIRONMENT || 'production'})`);
+  }
 } else {
   console.log(`x402 disabled${process.env.INFLOW_API_KEY ? ' (X402_ENABLED=false)' : ' (no INFLOW_API_KEY)'}`);
 }

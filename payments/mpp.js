@@ -40,10 +40,16 @@ function parsePrice(priceStr) {
 
 // Per-route MPP middleware for a "METHOD /path" catalog key.
 // No-op passthrough when MPP isn't configured, so the service still runs.
+// In combined mode (see payments/combined.js), skip when the client is paying
+// via x402 so the same request is never charged on both rails.
 export function mppCharge(routeKey) {
   if (!mppEnabled()) return (req, res, next) => next();
   const price = PRICES[routeKey];
   if (!price) throw new Error(`No price configured for route ${routeKey}`);
   const { amount, currency } = parsePrice(price);
-  return getMppx().charge({ amount, currency });
+  const charge = getMppx().charge({ amount, currency });
+  return (req, res, next) => {
+    if (req.rail === 'x402') return next();
+    return charge(req, res, next);
+  };
 }
