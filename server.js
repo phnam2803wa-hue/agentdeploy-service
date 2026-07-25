@@ -6,6 +6,7 @@ import express from 'express';
 import { CATALOG } from './config/prices.js';
 import { idempotency } from './middleware/idempotency.js';
 import { rateLimit } from './middleware/rateLimit.js';
+import { freeTier } from './middleware/freeTier.js';
 import deployRoute from './routes/deploy.js';
 import subdomainRoute from './routes/subdomain.js';
 import statusRoute from './routes/status.js';
@@ -23,6 +24,10 @@ app.use('/api', rateLimit());
 // Idempotency BEFORE the payment layer: a retry with the same Idempotency-Key
 // returns the cached success without a second 402, payment, or deploy.
 app.use(idempotency());
+
+// First-deploy-free: a new client's first deploy skips payment (try-before-buy).
+// Sets req.freeDeploy so the payment layer below passes it through.
+app.use('/api', freeTier());
 
 // Root — what this service is.
 app.get('/', (req, res) => {
@@ -50,14 +55,17 @@ if (process.env.INFLOW_API_KEY && process.env.X402_ENABLED !== 'false') {
   const x402mw = await createX402Middleware();
   // PAYMENT_MODE=combined: advertise x402 + MPP together and accept either,
   // instead of the default single-rail-at-a-time behavior. Requires both rails.
+  let payMw;
   if (process.env.PAYMENT_MODE === 'combined' && mppEnabled()) {
     const { createCombinedPayment } = await import('./payments/combined.js');
-    app.use(createCombinedPayment(x402mw));
+    payMw = createCombinedPayment(x402mw);
     console.log(`payment mode: combined — x402 + MPP, accept either (env=${process.env.INFLOW_ENVIRONMENT || 'production'})`);
   } else {
-    app.use(x402mw);
+    payMw = x402mw;
     console.log(`x402 enabled (env=${process.env.INFLOW_ENVIRONMENT || 'production'})`);
   }
+  // A granted free deploy (req.freeDeploy) bypasses the payment layer entirely.
+  app.use((req, res, next) => (req.freeDeploy ? next() : payMw(req, res, next)));
 } else {
   console.log(`x402 disabled${process.env.INFLOW_API_KEY ? ' (X402_ENABLED=false)' : ' (no INFLOW_API_KEY)'}`);
 }

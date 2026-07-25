@@ -49,6 +49,7 @@ export function mppCharge(routeKey) {
   const { amount, currency } = parsePrice(price);
   const charge = getMppx().charge({ amount, currency });
   return (req, res, next) => {
+    if (req.freeDeploy) return next();     // first-deploy-free bypasses payment
     if (req.rail === 'x402') return next();
     return charge(req, res, next);
   };
